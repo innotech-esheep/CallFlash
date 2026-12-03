@@ -13,8 +13,10 @@ import android.os.Build
 import android.os.Bundle
 import android.os.PowerManager
 import android.provider.Settings
+import android.view.View
 import android.widget.ArrayAdapter
 import android.widget.Button
+import android.widget.EditText
 import android.widget.ListView
 import android.widget.TextView
 import android.widget.Toast
@@ -27,17 +29,26 @@ class MainActivity : AppCompatActivity() {
 
     private lateinit var tvStatus: TextView
     private lateinit var tvSelected: TextView
+    private lateinit var tvWifiStatus: TextView
+    private lateinit var tvWifiHomeNotice: TextView
     private lateinit var tvMonitorStatus: TextView
     private lateinit var btnScan: Button
     private lateinit var btnTest: Button
     private lateinit var btnStop: Button
     private lateinit var btnBattery: Button
     private lateinit var listDevices: ListView
+    private lateinit var etWifiSsid: EditText
+    private lateinit var etWifiPassword: EditText
+    private lateinit var btnWifiWrite: Button
+    private lateinit var btnWifiFind: Button
 
     private lateinit var prefs: Prefs
     /** 只負責掃描。已記住的燈由 [CallMonitorService] 獨佔 GATT。 */
     private lateinit var ble: BleController
     private lateinit var updateChecker: UpdateChecker
+    private lateinit var wifiProvisioner: WifiProvisioner
+    private lateinit var wifiClient: WifiLampClient
+    private var pendingProvisionedHostname: String? = null
 
     private data class FoundDevice(val mac: String, val name: String, val rssi: Int) {
         override fun toString(): String = "$name  [$mac]  ${rssi}dBm"
@@ -51,6 +62,8 @@ class MainActivity : AppCompatActivity() {
         ActivityResultContracts.RequestMultiplePermissions()
     ) { result ->
         val allGranted = result.values.all { it }
+        refreshWifiStatus()
+        prefillWifiSsidIfEmpty()
         if (!allGranted) {
             Toast.makeText(this, "請授予電話／藍牙／通知權限", Toast.LENGTH_LONG).show()
         } else {
@@ -65,22 +78,32 @@ class MainActivity : AppCompatActivity() {
         prefs = Prefs(this)
         ble = BleController(this, scanOnly = true)
         updateChecker = UpdateChecker(this)
+        wifiProvisioner = WifiProvisioner(this)
+        wifiClient = WifiLampClient(this, prefs)
 
         tvStatus = findViewById(R.id.tvStatus)
         tvSelected = findViewById(R.id.tvSelected)
+        tvWifiStatus = findViewById(R.id.tvWifiStatus)
+        tvWifiHomeNotice = findViewById(R.id.tvWifiHomeNotice)
         tvMonitorStatus = findViewById(R.id.tvMonitorStatus)
         btnScan = findViewById(R.id.btnScan)
         btnTest = findViewById(R.id.btnTest)
         btnStop = findViewById(R.id.btnStop)
         btnBattery = findViewById(R.id.btnBattery)
         listDevices = findViewById(R.id.listDevices)
+        etWifiSsid = findViewById(R.id.etWifiSsid)
+        etWifiPassword = findViewById(R.id.etWifiPassword)
+        btnWifiWrite = findViewById(R.id.btnWifiWrite)
+        btnWifiFind = findViewById(R.id.btnWifiFind)
 
         listAdapter = ArrayAdapter(this, R.layout.item_device, android.R.id.text1, mutableListOf())
         listDevices.adapter = listAdapter
 
         refreshSelectedLabel()
+        refreshWifiStatus()
         refreshMonitorStatus()
         refreshLinkStatus()
+        prefillWifiSsidIfEmpty()
         requestNeededPermissions()
 
         ble.listener = object : BleController.Listener {
@@ -132,7 +155,7 @@ class MainActivity : AppCompatActivity() {
         }
 
         btnScan.setOnClickListener {
-            if (!ensurePermissions()) return@setOnClickListener
+            if (!ensureBlePermissions()) return@setOnClickListener
             if (!ble.isBluetoothOn()) {
                 Toast.makeText(this, "請先開啟藍牙", Toast.LENGTH_SHORT).show()
                 return@setOnClickListener
@@ -155,14 +178,60 @@ class MainActivity : AppCompatActivity() {
 
         btnTest.setOnClickListener {
             if (!ensurePermissions()) return@setOnClickListener
-            val mac = prefs.mac
-            if (mac.isNullOrBlank()) {
-                Toast.makeText(this, "請先選擇設備", Toast.LENGTH_SHORT).show()
+            if (!prefs.hasAnySavedLamp()) {
+                Toast.makeText(this, R.string.wifi_need_any_lamp, Toast.LENGTH_SHORT).show()
                 return@setOnClickListener
             }
-            // 交給服務寫入。本頁再 connectGatt 會把服務從 ESP32 踢掉。
+            // 交給服務寫入／經家中 WiFi 發送。本頁不直接 connectGatt。
             CallMonitorService.requestTestFlash(this)
             Toast.makeText(this, "測試閃燈 2 秒…", Toast.LENGTH_SHORT).show()
+        }
+
+        btnWifiWrite.setOnClickListener {
+            val ssid = etWifiSsid.text?.toString()?.trim().orEmpty()
+            if (ssid.isEmpty()) {
+                Toast.makeText(this, R.string.wifi_need_ssid, Toast.LENGTH_SHORT).show()
+                return@setOnClickListener
+            }
+            if (!ensureWifiPermissions()) return@setOnClickListener
+            val password = etWifiPassword.text?.toString().orEmpty()
+            btnWifiWrite.isEnabled = false
+            btnWifiWrite.setText(R.string.wifi_writing)
+            wifiProvisioner.provision(ssid, password) { result ->
+                if (isFinishing || isDestroyed) return@provision
+                btnWifiWrite.isEnabled = true
+                btnWifiWrite.setText(R.string.wifi_write)
+                when (result) {
+                    is WifiProvisioner.Result.Success -> {
+                        pendingProvisionedHostname = result.hostname
+                        etWifiPassword.text?.clear()
+                        Toast.makeText(this, R.string.wifi_write_ok, Toast.LENGTH_LONG).show()
+                    }
+                    is WifiProvisioner.Result.Failure -> {
+                        Toast.makeText(this, R.string.wifi_write_fail, Toast.LENGTH_LONG).show()
+                    }
+                }
+            }
+        }
+
+        btnWifiFind.setOnClickListener {
+            if (!ensureWifiPermissions()) return@setOnClickListener
+            btnWifiFind.isEnabled = false
+            btnWifiFind.setText(R.string.wifi_finding)
+            wifiClient.discoverHomeLamp(pendingProvisionedHostname) { lamp ->
+                if (isFinishing || isDestroyed) return@discoverHomeLamp
+                btnWifiFind.isEnabled = true
+                btnWifiFind.setText(R.string.wifi_find)
+                if (lamp != null) {
+                    prefs.saveWifiLamp(lamp.hostname, lamp.homeSsid, lamp.ip)
+                    pendingProvisionedHostname = lamp.hostname
+                    refreshWifiStatus()
+                    maybeAutoStartMonitor()
+                    Toast.makeText(this, R.string.wifi_find_ok, Toast.LENGTH_LONG).show()
+                } else {
+                    Toast.makeText(this, R.string.wifi_find_fail, Toast.LENGTH_LONG).show()
+                }
+            }
         }
 
         btnStop.setOnClickListener {
@@ -194,6 +263,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onStart() {
         super.onStart()
+        wifiClient.start()
         ContextCompat.registerReceiver(
             this,
             lampReceiver,
@@ -201,9 +271,11 @@ class MainActivity : AppCompatActivity() {
             ContextCompat.RECEIVER_NOT_EXPORTED
         )
         refreshLinkStatus()
+        refreshWifiStatus()
     }
 
     override fun onStop() {
+        wifiClient.stop()
         try {
             unregisterReceiver(lampReceiver)
         } catch (_: Exception) {
@@ -219,6 +291,8 @@ class MainActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        refreshWifiStatus()
+        prefillWifiSsidIfEmpty()
         refreshMonitorStatus()
         refreshLinkStatus()
         // 回到畫面若已記住設備，確保服務在跑
@@ -260,7 +334,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun maybeAutoStartMonitor() {
-        if (!prefs.hasSavedDevice()) {
+        if (!prefs.hasAnySavedLamp()) {
             refreshMonitorStatus()
             return
         }
@@ -283,13 +357,13 @@ class MainActivity : AppCompatActivity() {
 
     private fun refreshMonitorStatus() {
         val text = when {
-            !prefs.hasSavedDevice() -> getString(R.string.monitor_need_device)
+            !prefs.hasAnySavedLamp() -> getString(R.string.wifi_monitor_need_lamp)
             isServiceRunning() -> getString(R.string.monitor_listening)
             prefs.monitorWanted -> getString(R.string.monitor_connecting)
             else -> getString(R.string.monitor_paused)
         }
         tvMonitorStatus.text = text
-        btnStop.isEnabled = prefs.hasSavedDevice()
+        btnStop.isEnabled = prefs.hasAnySavedLamp()
     }
 
     /**
@@ -302,6 +376,28 @@ class MainActivity : AppCompatActivity() {
             LampLink.isConnecting -> getString(R.string.status_connecting)
             prefs.hasSavedDevice() && prefs.monitorWanted -> getString(R.string.status_connecting)
             else -> getString(R.string.status_idle)
+        }
+    }
+
+    private fun refreshWifiStatus() {
+        if (!::tvWifiStatus.isInitialized || !::prefs.isInitialized) return
+        if (prefs.hasSavedWifiLamp()) {
+            tvWifiStatus.text = getString(R.string.wifi_saved, prefs.wifiHostname, prefs.wifiHomeSsid)
+            tvWifiHomeNotice.visibility = if (wifiClient.isOnHomeWifi()) View.GONE else View.VISIBLE
+        } else {
+            tvWifiStatus.text = getString(R.string.wifi_not_saved)
+            tvWifiHomeNotice.visibility = View.GONE
+        }
+    }
+
+    private fun prefillWifiSsidIfEmpty() {
+        if (!::etWifiSsid.isInitialized) return
+        if (!etWifiSsid.text.isNullOrBlank()) return
+        val current = wifiClient.getCurrentWifiSsid()
+            ?.takeIf { it != WifiConstants.SETUP_AP_SSID }
+        val candidate = current ?: prefs.wifiHomeSsid
+        if (!candidate.isNullOrBlank()) {
+            etWifiSsid.setText(candidate)
         }
     }
 
@@ -318,14 +414,15 @@ class MainActivity : AppCompatActivity() {
     private fun requestNeededPermissions() {
         val needed = mutableListOf<String>()
         needed += Manifest.permission.READ_PHONE_STATE
+        needed += Manifest.permission.ACCESS_FINE_LOCATION
+        needed += Manifest.permission.ACCESS_COARSE_LOCATION
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             needed += Manifest.permission.BLUETOOTH_SCAN
             needed += Manifest.permission.BLUETOOTH_CONNECT
-        } else {
-            needed += Manifest.permission.ACCESS_FINE_LOCATION
         }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             needed += Manifest.permission.POST_NOTIFICATIONS
+            needed += Manifest.permission.NEARBY_WIFI_DEVICES
         }
         val missing = needed.filter {
             ContextCompat.checkSelfPermission(this, it) != PackageManager.PERMISSION_GRANTED
@@ -335,15 +432,35 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun hasBlePermissions(): Boolean {
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            ContextCompat.checkSelfPermission(this, Manifest.permission.BLUETOOTH_SCAN) ==
+                PackageManager.PERMISSION_GRANTED &&
+                ContextCompat.checkSelfPermission(this, Manifest.permission.BLUETOOTH_CONNECT) ==
+                PackageManager.PERMISSION_GRANTED
+        } else {
+            ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) ==
+                PackageManager.PERMISSION_GRANTED
+        }
+    }
+
+    private fun hasWifiPermissions(): Boolean {
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION)
+            != PackageManager.PERMISSION_GRANTED
+        ) return false
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            if (ContextCompat.checkSelfPermission(this, Manifest.permission.NEARBY_WIFI_DEVICES)
+                != PackageManager.PERMISSION_GRANTED
+            ) return false
+        }
+        return true
+    }
+
     private fun hasEssentialPermissions(): Boolean {
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.READ_PHONE_STATE)
             != PackageManager.PERMISSION_GRANTED
         ) return false
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            if (ContextCompat.checkSelfPermission(this, Manifest.permission.BLUETOOTH_CONNECT)
-                != PackageManager.PERMISSION_GRANTED
-            ) return false
-        }
+        if (prefs.hasSavedDevice() && !hasBlePermissions()) return false
         return true
     }
 
@@ -351,6 +468,26 @@ class MainActivity : AppCompatActivity() {
         if (!hasEssentialPermissions()) {
             requestNeededPermissions()
             Toast.makeText(this, "請先允許權限", Toast.LENGTH_SHORT).show()
+            return false
+        }
+        return true
+    }
+
+    private fun ensureBlePermissions(): Boolean {
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.READ_PHONE_STATE)
+            != PackageManager.PERMISSION_GRANTED || !hasBlePermissions()
+        ) {
+            requestNeededPermissions()
+            Toast.makeText(this, "請先允許權限", Toast.LENGTH_SHORT).show()
+            return false
+        }
+        return true
+    }
+
+    private fun ensureWifiPermissions(): Boolean {
+        if (!hasWifiPermissions()) {
+            requestNeededPermissions()
+            Toast.makeText(this, R.string.wifi_need_permission, Toast.LENGTH_SHORT).show()
             return false
         }
         return true
@@ -383,10 +520,15 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
-        // 只停掃描。不要動服務那條 GATT。
+        // 只停掃描與背景執行緒。不要動服務那條 GATT。
+        if (::etWifiPassword.isInitialized) {
+            etWifiPassword.text?.clear()
+        }
         ble.listener = null
         ble.stopScan()
         ble.release()
+        wifiProvisioner.shutdown()
+        wifiClient.shutdown()
         super.onDestroy()
     }
 }

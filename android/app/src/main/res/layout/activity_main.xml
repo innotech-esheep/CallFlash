@@ -28,7 +28,28 @@
             android:textSize="28sp"
             android:textStyle="bold"
             android:textColor="#222222"
-            android:paddingBottom="8dp" />
+            android:paddingBottom="4dp" />
+
+        <TextView
+            android:id="@+id/tvWifiStatus"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="@string/wifi_not_saved"
+            android:textSize="22sp"
+            android:textStyle="bold"
+            android:textColor="#222222"
+            android:paddingBottom="4dp" />
+
+        <TextView
+            android:id="@+id/tvWifiHomeNotice"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="@string/wifi_not_at_home"
+            android:textSize="18sp"
+            android:textStyle="bold"
+            android:textColor="#B00020"
+            android:paddingBottom="8dp"
+            android:visibility="gone" />
 
         <TextView
             android:id="@+id/tvMonitorStatus"
@@ -90,5 +111,100 @@
             android:layout_marginTop="16dp"
             android:text="@string/hint_auto"
             android:textSize="18sp" />
+
+        <View
+            android:layout_width="match_parent"
+            android:layout_height="1dp"
+            android:layout_marginTop="20dp"
+            android:layout_marginBottom="16dp"
+            android:background="#33000000" />
+
+        <TextView
+            android:id="@+id/tvWifiSection"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="@string/wifi_section"
+            android:textSize="26sp"
+            android:textStyle="bold"
+            android:textColor="#111111"
+            android:paddingBottom="8dp" />
+
+        <TextView
+            android:id="@+id/tvWifiStep1"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="@string/wifi_step1"
+            android:textSize="22sp"
+            android:textStyle="bold"
+            android:textColor="#222222"
+            android:paddingBottom="4dp" />
+
+        <TextView
+            android:id="@+id/tvWifiStep1Hint"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="@string/wifi_step1_hint"
+            android:textSize="18sp"
+            android:paddingBottom="8dp" />
+
+        <EditText
+            android:id="@+id/etWifiSsid"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:minHeight="56dp"
+            android:hint="@string/wifi_ssid"
+            android:inputType="textNoSuggestions"
+            android:imeOptions="actionNext"
+            android:importantForAutofill="no"
+            android:textSize="20sp" />
+
+        <EditText
+            android:id="@+id/etWifiPassword"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:minHeight="56dp"
+            android:hint="@string/wifi_password"
+            android:inputType="textPassword"
+            android:imeOptions="actionDone"
+            android:importantForAutofill="no"
+            android:textSize="20sp" />
+
+        <Button
+            android:id="@+id/btnWifiWrite"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:minHeight="68dp"
+            android:textSize="22sp"
+            android:text="@string/wifi_write" />
+
+        <TextView
+            android:id="@+id/tvWifiStep2"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="16dp"
+            android:text="@string/wifi_step2"
+            android:textSize="22sp"
+            android:textStyle="bold"
+            android:textColor="#222222"
+            android:paddingBottom="4dp" />
+
+        <TextView
+            android:id="@+id/tvWifiStep2Hint"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="@string/wifi_step2_hint"
+            android:textSize="18sp"
+            android:paddingBottom="8dp" />
+
+        <Button
+            android:id="@+id/btnWifiFind"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="16dp"
+            android:minHeight="68dp"
+            android:textSize="22sp"
+            android:text="@string/wifi_find" />
     </LinearLayout>
 </ScrollView>
