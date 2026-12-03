@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<network-security-config>
+    <!-- Global cleartext stays disabled; UpdateChecker HTTPS to esheep.net remains HTTPS-only. -->
+    <base-config cleartextTrafficPermitted="false" />
+    <!-- Allow cleartext to the setup AP (192.168.4.1:80) and local mDNS (.local) names.
+         Home-LAN lamp commands on port 18271 use WiFi-Network-bound private-IP sockets. -->
+    <domain-config cleartextTrafficPermitted="true">
+        <domain includeSubdomains="false">192.168.4.1</domain>
+        <domain includeSubdomains="true">local</domain>
+    </domain-config>
+    <domain-config cleartextTrafficPermitted="false">
+        <domain includeSubdomains="true">esheep.net</domain>
+    </domain-config>
+</network-security-config>

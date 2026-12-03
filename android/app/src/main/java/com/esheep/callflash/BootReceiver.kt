@@ -19,8 +19,8 @@ class BootReceiver : BroadcastReceiver() {
             return
         }
         val prefs = Prefs(context)
-        if (!prefs.hasSavedDevice()) {
-            Log.d(TAG, "skip boot start: no saved device")
+        if (!prefs.hasAnySavedLamp()) {
+            Log.d(TAG, "skip boot start: no saved lamp")
             return
         }
         prefs.monitorWanted = true

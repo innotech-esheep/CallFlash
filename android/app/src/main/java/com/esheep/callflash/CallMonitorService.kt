@@ -24,6 +24,7 @@ class CallMonitorService : Service() {
     private val session = System.identityHashCode(this)
     private lateinit var ble: BleController
     private lateinit var prefs: Prefs
+    private lateinit var wifiClient: WifiLampClient
     private var telephonyManager: TelephonyManager? = null
     private var modernCallback: TelephonyCallback? = null
     @Suppress("DEPRECATION")
@@ -43,10 +44,15 @@ class CallMonitorService : Service() {
     private val resendRunnable = object : Runnable {
         override fun run() {
             if (!ringing || destroyed) return
-            if (ble.isConnected()) {
-                ble.flashStart()
-            } else {
-                ensureConnectedThen(forRing = true) { if (ringing) ble.flashStart() }
+            if (prefs.hasSavedDevice()) {
+                if (ble.isConnected()) {
+                    ble.flashStart()
+                } else {
+                    ensureConnectedThen(forRing = true) { if (ringing) ble.flashStart() }
+                }
+            }
+            if (prefs.hasSavedWifiLamp()) {
+                wifiClient.sendFlash()
             }
             handler.postDelayed(this, BleConstants.RESEND_INTERVAL_MS)
         }
@@ -58,7 +64,10 @@ class CallMonitorService : Service() {
         }
     }
     private val testStopRunnable = Runnable {
-        if (!ringing && !destroyed) ble.flashStop()
+        if (!ringing && !destroyed && prefs.hasSavedDevice()) ble.flashStop()
+    }
+    private val wifiTestStopRunnable = Runnable {
+        if (!ringing && !destroyed && prefs.hasSavedWifiLamp()) wifiClient.sendStop()
     }
     private val flashWaitTimeout = object : Runnable {
         override fun run() {
@@ -81,6 +90,8 @@ class CallMonitorService : Service() {
         super.onCreate()
         LampLink.owner = session
         prefs = Prefs(this)
+        wifiClient = WifiLampClient(this, prefs)
+        wifiClient.start()
         ble = BleController(this)
         ble.listener = object : BleController.Listener {
             override fun onStatus(text: String) {
@@ -131,13 +142,14 @@ class CallMonitorService : Service() {
             }
         }
         createChannel()
+        val initialNotif = initialNotificationText()
         // Android 14+（targetSdk 34+）必須帶 FGS type；僅用 connectedDevice，
         // 不可用 phoneCall（需撥號器／MANAGE_OWN_CALLS，否則 SecurityException 閃退）
         try {
             ServiceCompat.startForeground(
                 this,
                 BleConstants.NOTIF_ID,
-                buildNotification(getString(R.string.notification_text)),
+                buildNotification(initialNotif),
                 ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE
             )
         } catch (e: Exception) {
@@ -145,14 +157,16 @@ class CallMonitorService : Service() {
             // 仍嘗試以舊 API 撐住，避免服務立刻死掉
             try {
                 @Suppress("DEPRECATION")
-                startForeground(BleConstants.NOTIF_ID, buildNotification(getString(R.string.notification_text)))
+                startForeground(BleConstants.NOTIF_ID, buildNotification(initialNotif))
             } catch (e2: Exception) {
                 Log.e(TAG, "legacy startForeground also failed", e2)
                 stopSelf()
                 return
             }
         }
-        connectSaved()
+        if (prefs.hasSavedDevice()) {
+            connectSaved()
+        }
         registerPhoneListener()
     }
 
@@ -165,7 +179,7 @@ class CallMonitorService : Service() {
                 return START_NOT_STICKY
             }
             ACTION_TEST -> {
-                if (prefs.hasSavedDevice()) {
+                if (prefs.hasAnySavedLamp()) {
                     prefs.monitorWanted = true
                     beginTestFlash()
                 }
@@ -173,9 +187,13 @@ class CallMonitorService : Service() {
             }
         }
         // 被系統拉起或 START_STICKY 重啟時再連一次
-        if (prefs.hasSavedDevice()) {
+        if (prefs.hasAnySavedLamp()) {
             prefs.monitorWanted = true
-            connectSaved()
+            if (prefs.hasSavedDevice()) {
+                connectSaved()
+            } else {
+                updateNotification(initialNotificationText())
+            }
         }
         return START_STICKY
     }
@@ -185,7 +203,7 @@ class CallMonitorService : Service() {
      */
     override fun onTaskRemoved(rootIntent: Intent?) {
         super.onTaskRemoved(rootIntent)
-        if (intentionalStop || !prefs.hasSavedDevice() || !prefs.monitorWanted) return
+        if (intentionalStop || !prefs.hasAnySavedLamp() || !prefs.monitorWanted) return
         try {
             val restart = Intent(applicationContext, CallMonitorService::class.java)
             ContextCompat.startForegroundService(applicationContext, restart)
@@ -200,14 +218,17 @@ class CallMonitorService : Service() {
         handler.removeCallbacks(resendRunnable)
         handler.removeCallbacks(reconnectRunnable)
         handler.removeCallbacks(testStopRunnable)
+        handler.removeCallbacks(wifiTestStopRunnable)
         handler.removeCallbacks(flashWaitTimeout)
         pendingOnConnect = null
         pendingIsRing = false
         unregisterPhoneListener()
         if (ringing) {
             ringing = false
-            ble.flashStop()
+            if (prefs.hasSavedDevice()) ble.flashStop()
+            if (prefs.hasSavedWifiLamp()) wifiClient.sendStop()
         }
+        wifiClient.shutdown()
         ble.listener = null
         ble.release()
         if (LampLink.owner == session) {
@@ -304,7 +325,13 @@ class CallMonitorService : Service() {
                 if (!ringing) {
                     ringing = true
                     handler.removeCallbacks(testStopRunnable)
-                    ensureConnectedThen(forRing = true) { if (ringing) ble.flashStart() }
+                    handler.removeCallbacks(wifiTestStopRunnable)
+                    if (prefs.hasSavedDevice()) {
+                        ensureConnectedThen(forRing = true) { if (ringing) ble.flashStart() }
+                    }
+                    if (prefs.hasSavedWifiLamp()) {
+                        wifiClient.sendFlash()
+                    }
                     handler.removeCallbacks(resendRunnable)
                     handler.postDelayed(resendRunnable, BleConstants.RESEND_INTERVAL_MS)
                 }
@@ -319,13 +346,18 @@ class CallMonitorService : Service() {
                         pendingIsRing = false
                         handler.removeCallbacks(flashWaitTimeout)
                     }
-                    if (ble.isConnected()) {
-                        ble.flashStop()
-                    } else if (
-                        !reconnectScheduled && !ble.isLinkBusy() &&
-                        prefs.monitorWanted && !intentionalStop && !destroyed
-                    ) {
-                        scheduleReconnect()
+                    if (prefs.hasSavedDevice()) {
+                        if (ble.isConnected()) {
+                            ble.flashStop()
+                        } else if (
+                            !reconnectScheduled && !ble.isLinkBusy() &&
+                            prefs.monitorWanted && !intentionalStop && !destroyed
+                        ) {
+                            scheduleReconnect()
+                        }
+                    }
+                    if (prefs.hasSavedWifiLamp()) {
+                        wifiClient.sendStop()
                     }
                 }
             }
@@ -359,20 +391,36 @@ class CallMonitorService : Service() {
         handler.postDelayed(flashWaitTimeout, FLASH_WAIT_MS)
     }
 
-    /** 測試閃燈走服務的 GATT，不在 Activity 另開一條連線。 */
+    /** 測試閃燈走服務的 GATT 與家中 WiFi，不在 Activity 另開連線。 */
     private fun beginTestFlash() {
-        if (destroyed || !prefs.hasSavedDevice()) return
-        if (ringing) {
-            ensureConnectedThen(forRing = true) { if (ringing) ble.flashStart() }
-            return
-        }
-        ensureConnectedThen {
-            ble.flashStart()
-            if (!ringing) {
-                handler.removeCallbacks(testStopRunnable)
-                handler.postDelayed(testStopRunnable, BleConstants.TEST_FLASH_MS)
+        if (destroyed || !prefs.hasAnySavedLamp()) return
+        if (prefs.hasSavedDevice()) {
+            if (ringing) {
+                ensureConnectedThen(forRing = true) { if (ringing) ble.flashStart() }
+            } else {
+                ensureConnectedThen {
+                    ble.flashStart()
+                    if (!ringing) {
+                        handler.removeCallbacks(testStopRunnable)
+                        handler.postDelayed(testStopRunnable, BleConstants.TEST_FLASH_MS)
+                    }
+                }
             }
         }
+        if (prefs.hasSavedWifiLamp()) {
+            wifiClient.sendFlash()
+            if (!ringing) {
+                handler.removeCallbacks(wifiTestStopRunnable)
+                handler.postDelayed(wifiTestStopRunnable, BleConstants.TEST_FLASH_MS)
+            }
+        }
+    }
+
+    private fun initialNotificationText(): String {
+        return getString(
+            if (prefs.hasSavedWifiLamp()) R.string.notification_text_with_wifi
+            else R.string.notification_text
+        )
     }
 
     private fun registerPhoneListener() {
@@ -478,7 +526,7 @@ class CallMonitorService : Service() {
 
         fun startIfWanted(context: android.content.Context) {
             val prefs = Prefs(context)
-            if (!prefs.hasSavedDevice()) return
+            if (!prefs.hasAnySavedLamp()) return
             prefs.monitorWanted = true
             try {
                 val intent = Intent(context, CallMonitorService::class.java)

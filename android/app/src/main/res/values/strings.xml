@@ -26,4 +26,29 @@
     <string name="notification_text">來電時將透過 BLE 控制閃燈</string>
     <string name="channel_name">來電監聽</string>
     <string name="hint_auto">提示：首次掃描並點選名稱為 CallFlash 的設備後，之後會自動連燈並監聽來電，不用再按開始。通知列會長駐；從最近任務滑掉後會盡量自己回來。開機亦會自動啟動。請到設定關閉電池優化並開啟自啟動。</string>
+
+    <!-- TEMP: 以下家中 WiFi 文案尚未經 Ollama Pro 貴檔交叉驗證，不得視為定稿。 -->
+    <string name="wifi_section">家中 WiFi</string>
+    <string name="wifi_step1">第一步：把家中 WiFi 告訴這盞燈</string>
+    <string name="wifi_step1_hint">請先為控制板通電。燈會暫時開啟名稱為「CallFlash-Setup」的設定熱點，密碼為 callflash。在下方填寫家中 WiFi 名稱與密碼，再按「寫入家中 WiFi」。寫入後，燈會改連家中網絡，設定熱點會關閉。</string>
+    <string name="wifi_ssid">家中 WiFi 名稱</string>
+    <string name="wifi_password">家中 WiFi 密碼</string>
+    <string name="wifi_write">寫入家中 WiFi</string>
+    <string name="wifi_step2">第二步：在家尋找並記住這盞燈</string>
+    <string name="wifi_step2_hint">請確認手機已連上同一家中 WiFi，然後按「尋找並記住這盞燈」。應用程式會記住燈的固定名稱，而不只記住可能會變更的位址。</string>
+    <string name="wifi_find">尋找並記住這盞燈</string>
+    <string name="wifi_saved">已記住家中燈：%1$s（網絡：%2$s）</string>
+    <string name="wifi_not_saved">尚未記住家中 WiFi 燈</string>
+    <string name="wifi_not_at_home">目前不在已記住的家中網絡，不會經 WiFi 閃燈</string>
+    <string name="wifi_write_ok">已把家中 WiFi 告訴燈，請待燈改連家中網絡後，再做第二步。</string>
+    <string name="wifi_write_fail">寫入失敗。請確認已連上「CallFlash-Setup」，然後再試。</string>
+    <string name="wifi_find_ok">已找到並記住這盞燈。</string>
+    <string name="wifi_find_fail">在目前網絡找不到這盞燈。請確認燈已加入家中 WiFi，且手機也連上同一個網絡。</string>
+    <string name="wifi_need_ssid">請先填寫家中 WiFi 名稱。</string>
+    <string name="wifi_writing">正在寫入家中 WiFi…</string>
+    <string name="wifi_finding">正在家中網絡尋找燈…</string>
+    <string name="wifi_need_permission">請先允許位置與附近 WiFi 權限。</string>
+    <string name="wifi_need_any_lamp">請先選擇藍牙設備或記住家中 WiFi 燈。</string>
+    <string name="wifi_monitor_need_lamp">監聽：請先掃描並選擇藍牙燈，或完成家中 WiFi 設定並記住這盞燈。</string>
+    <string name="notification_text_with_wifi">在家中網絡來電時，將經 WiFi 通知閃燈；藍牙方案仍可用。</string>
 </resources>

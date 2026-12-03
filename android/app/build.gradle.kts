@@ -11,8 +11,8 @@ android {
         applicationId = "com.esheep.callflash"
         minSdk = 26
         targetSdk = 35
-        versionCode = 8
-        versionName = "1.2.5"
+        versionCode = 9
+        versionName = "1.2.6-wifi"
         // Pure Kotlin (no .so); documents Honor 90 arm64 expectation only.
         ndk {
             abiFilters += listOf("arm64-v8a", "armeabi-v7a")

@@ -5,7 +5,7 @@
 - **套件名稱**：`com.esheep.callflash`
 - **適用機型**：黑鯊 4（JOYUI 13）、榮耀 Honor 90（MagicOS 9 / Android 15）及其他 Android 8.0+ 裝置
 - **APK**：`artifacts/然仔乖孫-1.2.5-debug.apk`（或 `ranzi-guaisun-1.2.5-debug.apk`）
-- **目前版本**：versionCode `8` / versionName `1.2.5`（顯示名：然仔乖孫）
+- **目前版本**：versionCode `9` / versionName `1.2.6-wifi`（開發標記，顯示名：然仔乖孫）
 
 ## BLE 協定
 
@@ -19,6 +19,15 @@
 | 寫入方式 | Write Without Response（優先） |
 
 來電狀態：`RINGING` → `0x01`；`IDLE` / `OFFHOOK` → `0x00`；響鈴期間每 10 秒可重送 `0x01`。
+
+## 1.2.6-wifi 開發變更（家中 WiFi，保留 BLE）
+
+在完整保留 1.2.5 藍牙（BLE）掃描、連線、15 分鐘空閒退避重連、測試閃燈與前景服務的同時，新增純區域網路家中 WiFi 兩步設定與來電閃燈：
+
+1. **第一步（告訴燈家中 WiFi）**：板子通電後開出設定熱點 `CallFlash-Setup`（密碼 `callflash`）。在 App 的「家中 WiFi」區填寫家中 2.4 GHz WiFi 名稱與密碼，點「寫入家中 WiFi」。App 透過 `WifiNetworkSpecifier`（或手動連上設定熱點）把 HTTP 請求綁定到該 WiFi 介面，送出 `POST http://192.168.4.1/wifi`。App **不儲存、不記錄**家中 WiFi 密碼。
+2. **第二步（在家尋找並記住這盞燈）**：手機連回同一家中 WiFi 後，點「尋找並記住這盞燈」。App 以 `NsdManager`（`_callflash._tcp`）及 `<hostname>.local` 找到控制板，記住固定主機名稱（`callflash-xxxx`）、家中 WiFi SSID，以及最近 IPv4 快取。
+3. **出街規則（離開家不經 WiFi 閃燈）**：只有手機目前連上**同一個已記住的家中 WiFi SSID** 時，系統來電（`RINGING` / 10 秒重送 / `IDLE` / `OFFHOOK`）與測試閃燈才會把 HTTP 綁定到該 WiFi 介面送往 `:18271`。若不在家中網絡、WiFi 關閉、拿不到 SSID（`<unknown ssid>` / 缺權限）或走行動數據，一律不經 WiFi 發送、不搜尋、不重連。沒有任何雲端或行動數據觸發。
+4. **權限與明文安全性**：新增 `ACCESS_WIFI_STATE`、`CHANGE_WIFI_STATE`、`ACCESS_NETWORK_STATE`、`CHANGE_NETWORK_STATE`、`NEARBY_WIFI_DEVICES` 與位置權限（Android 讀目前 WiFi SSID 所需）。全域 `usesCleartextTraffic` 維持 `false`，僅透過 `network_security_config.xml` 允許設定熱點 `192.168.4.1` 與區域 `.local` 明文，並以綁定 WiFi 介面的私有 IP Socket 呼叫區域燈具。前景服務 `startForeground` 維持 `FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE`。
 
 ## 1.2.5 變更
 
