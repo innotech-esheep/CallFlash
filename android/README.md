@@ -4,7 +4,7 @@
 
 - **套件名稱**：`com.esheep.callflash`
 - **適用機型**：黑鯊 4（JOYUI 13）、榮耀 Honor 90（MagicOS 9 / Android 15）及其他 Android 8.0+ 裝置
-- **APK**：`artifacts/然仔乖孫-1.2.5-debug.apk`（或 `ranzi-guaisun-1.2.5-debug.apk`）
+- **APK**：`android/app/build/outputs/apk/debug/app-debug.apk`（`assembleDebug` 的 debug 產物；本機建置後才有，不在版本庫內）
 - **目前版本**：versionCode `8` / versionName `1.2.5`（顯示名：然仔乖孫）
 
 ## BLE 協定
@@ -81,7 +81,7 @@ App 啟動時安靜讀取：
 
 ## 安裝（未知來源）
 
-1. 將 `CallFlash-debug.apk` 傳到手機。
+1. 將 `android/app/build/outputs/apk/debug/app-debug.apk` 傳到手機。
 2. 開啟 APK → 若提示「禁止安裝未知來源應用」，允許此來源安裝。
 3. 安裝完成後開啟「然仔乖孫」。
 
@@ -104,13 +104,16 @@ App 啟動時安靜讀取：
 
 ## 建置（本機）
 
+需 JDK 17 + Android SDK。
+
+從專案根目錄進入 `android/` 後執行：
+
 ```bash
-export JAVA_HOME=/home/box/jdk/jdk-17.0.13+11
-export ANDROID_HOME=/home/box/android-sdk
 cd android
 ./gradlew :app:assembleDebug
-cp app/build/outputs/apk/debug/app-debug.apk artifacts/然仔乖孫-1.2.5-debug.apk
 ```
+
+Debug APK 輸出路徑：`app/build/outputs/apk/debug/app-debug.apk`（相對於 `android/`，即 `android/app/build/outputs/apk/debug/app-debug.apk`）。
 
 ## 疑難排解
 
