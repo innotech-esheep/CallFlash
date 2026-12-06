@@ -9,16 +9,12 @@
 
 ## BLE 協定
 
-| 項目 | 值 |
-|------|-----|
-| 廣播名稱 | `CallFlash` |
-| Service UUID | `0000fff0-0000-1000-8000-00805f9b34fb` |
-| Characteristic UUID | `0000fff1-0000-1000-8000-00805f9b34fb` |
-| 寫入 0x01 | 開始閃燈 |
-| 寫入 0x00 | 停止閃燈 |
-| 寫入方式 | Write Without Response（優先） |
+廣播名稱、Service／Characteristic UUID、開始與停止命令、響鈴重送間隔都以代碼常數為準。此處不列對照表。索引見 [docs/PROTOCOL.md](../docs/PROTOCOL.md)。
 
-來電狀態：`RINGING` → `0x01`；`IDLE` / `OFFHOOK` → `0x00`；響鈴期間每 10 秒可重送 `0x01`。
+- Android 常數：[`BleConstants.kt`](app/src/main/java/com/esheep/callflash/BleConstants.kt) 的 `DEVICE_NAME`、`SERVICE_UUID`、`CHAR_UUID`、`CMD_START`、`CMD_STOP`、`RESEND_INTERVAL_MS`
+- 韌體常數：[`CallFlash.ino`](../firmware/CallFlash/CallFlash.ino) 的 `DEVICE_NAME`、`SVC_UUID`、`CHR_UUID`。開始／停止位元組寫在 `CmdCallbacks::onWrite`，須與 `CMD_START`／`CMD_STOP` 一致
+- 何時送出：[`CallMonitorService.kt`](app/src/main/java/com/esheep/callflash/CallMonitorService.kt) 的 `onCallState`
+- 如何寫入：[`BleController.kt`](app/src/main/java/com/esheep/callflash/BleController.kt) 的 `writeCommand`
 
 ## 背景重連
 
