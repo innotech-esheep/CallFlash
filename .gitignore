@@ -14,3 +14,7 @@
 
 # Arduino
 **/build/
+
+# Bytecode from the verification helper
+**/__pycache__/
+*.pyc
