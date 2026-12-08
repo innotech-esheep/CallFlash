@@ -1,0 +1,40 @@
+# JVM unit tests only (:app:testDebugUnitTest).
+# A green run means those unit tests passed.
+# It does not run on a phone or emulator, and it does not cover BLE or incoming calls.
+
+name: Android unit tests
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  unit-test:
+    name: testDebugUnitTest
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v4
+        with:
+          # compileSdk 35 needs platforms;android-35.
+          # AGP 8.7.3 still downloads Build-Tools 34.0.0 for this project.
+          packages: "platform-tools platforms;android-35 build-tools;34.0.0"
+
+      - name: Run debug unit tests
+        working-directory: android
+        run: |
+          chmod +x ./gradlew
+          ./gradlew :app:testDebugUnitTest --stacktrace
