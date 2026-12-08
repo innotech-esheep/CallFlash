@@ -2,7 +2,7 @@
 
 倉庫裡原本沒有 CHANGELOG，GitHub Releases 也是空的。下面是從 `android/README.md` 移出的 Android 版本變更紀錄。
 
-目前的背景重連只以 [android/README.md](android/README.md) 與 `CallMonitorService.nextReconnectDelayMs()` 為準。1.2.3 的約 10 分鐘上限，以及 1.2.4 把 30 秒當成其後間隔，都已不再使用。
+目前的背景重連間隔表以 `ReconnectBackoff.delayMs()` 為準（`CallMonitorService.nextReconnectDelayMs()` 先取延遲再把 attempt 加一）。說明見 [android/README.md](android/README.md)。1.2.3 的約 10 分鐘上限，以及 1.2.4 把 30 秒當成其後間隔，都已不再使用。
 
 ## 1.2.5
 

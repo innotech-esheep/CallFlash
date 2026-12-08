@@ -18,12 +18,12 @@
 
 ## 背景重連
 
-空閒重連間隔以 `CallMonitorService.nextReconnectDelayMs()` 為準。`reconnectAttempt` 從 0 起算，先取間隔再加一；連上後 `resetReconnectBackoff()` 歸零。
+空閒重連間隔表在 [`ReconnectBackoff.delayMs()`](app/src/main/java/com/esheep/callflash/ReconnectBackoff.kt)。`CallMonitorService.nextReconnectDelayMs()` 先取該延遲，再把 `reconnectAttempt` 加一（從 0 起算）；連上後 `resetReconnectBackoff()` 歸零。
 
 - 第 1–3 次（`reconnectAttempt` < 3）：3 秒（`3_000L`）
 - 第 4–10 次（< 10）：5 秒（`5_000L`）
-- 第 11–20 次（< 20）：30 秒（`RECONNECT_DELAY_30_S_MS` = `30_000L`）
-- 第 20 次之後：15 分鐘（`IDLE_RECONNECT_DELAY_MS` = `15 * 60 * 1000` 毫秒）
+- 第 11–20 次（< 20）：30 秒（`ReconnectBackoff.RECONNECT_DELAY_30_S_MS` = `30_000L`）
+- 第 20 次之後：15 分鐘（`ReconnectBackoff.IDLE_RECONNECT_DELAY_MS` = `15 * 60 * 1000` 毫秒）
 
 響鈴、打開 App（`MainActivity` 建立畫面與回到畫面時呼叫 `startIfWanted`）、`startIfWanted`、`connectSaved` 不經 `nextReconnectDelayMs()`，會立刻試連。響鈴中若還沒連上，連上後補送開始閃。
 
